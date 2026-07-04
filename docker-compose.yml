@@ -1,0 +1,100 @@
+services:
+
+  # --- Databases ---
+  postgres-user:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: userservice_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+
+  postgres-product:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: productservice_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+
+  postgres-order:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: orderservice_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5435:5432"
+
+  # --- Redis ---
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"
+
+  # --- Eureka Server ---
+  eureka-server:
+    build: ./eurekaserver
+    ports:
+      - "8761:8761"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8761/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- User Service ---
+  user-service:
+    build: ./user-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      postgres-user:
+        condition: service_started
+
+  # --- Product Service ---
+  product-service:
+    build: ./productservice
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      postgres-product:
+        condition: service_started
+      redis:
+        condition: service_started
+
+  # --- Order Service ---
+  order-service:
+    build: ./orderservice
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      postgres-order:
+        condition: service_started
+
+  # --- API Gateway ---
+  api-gateway:
+    build: ./apigateway
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+    depends_on:
+      eureka-server:
+        condition: service_healthy
